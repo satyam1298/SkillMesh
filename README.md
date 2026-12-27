@@ -1,0 +1,308 @@
+# InfraPulse
+
+**InfraPulse** is a full-stack **cloud-to-code service topology, release-risk, incident response, and FinOps control plane** built with the **MERN stack** (MongoDB, Express 5, React 19, Node.js).
+
+Modern platform and DevOps teams spread operational context across separate tools — architecture diagrams, CI/CD release logs, incident trackers, runbooks, and cloud billing consoles. InfraPulse brings them together inside one connected data model so engineers can trace dependencies across **AWS, GCP, and Azure**, simulate outage blast radii, score deployment risk before incidents escalate, correlate active outages to recent upstream changes, generate Markdown postmortems, and identify cloud cost waste.
+
+---
+
+## Key Features
+
+### 1. Multi-Cloud Service Topology & Blast-Radius Simulator
+- **Interactive DAG canvas** built with SVG cubic Bézier edges and draggable service cards across **AWS**, **GCP**, and **Azure** (`http`, `grpc`, `database`, `cache`, `queue` protocols).
+- **Cycle Detection (DFS):** Rejects direct, self-loop, and transitive circular dependencies on the server (`400 Bad Request`).
+- **Blast-Radius Simulation (Reverse BFS):** Because `A → B` means *A depends on B*, simulating an outage on `B` traverses reverse edges to highlight every directly and transitively affected caller, count critical tiers impacted, and calculate total monthly stack cost at risk.
+- **Topological Auto-Layout:** Organizes edge/API gateways on the left and backing datastores/queues on the right.
+- **Safe Chaos Game-Day Drills:** Injects synthetic outages directly in MongoDB (no outbound SSRF requests) to rehearse incident triage.
+
+### 2. Deployment Tracking, Risk Scoring & One-Click Rollback
+- Scores every deployment **0–100** dynamically on the server from:
+  - Environment (`prod` vs `staging` vs `dev`)
+  - Service tier (`critical`, `high`, `standard`)
+  - Downstream blast radius
+  - Change size (`small`, `medium`, `large`)
+  - Missing rollback plan
+  - Active open incidents on the service
+  - Recent failed or rolled-back deployments (last 7 days)
+- Stores the full breakdown (`riskReasons`) so engineers see *why* a release is risky.
+- One-click **Rollback** marks the deployment `rolled_back` and appends a rollback event to any correlated active incident timeline.
+
+### 3. Incident War Room, Change Correlation & Postmortems
+- Complete incident lifecycle: `open → investigating → identified → mitigating → resolved`.
+- **Automatic Upstream Deployment Correlation:** Declaring an incident traverses upstream dependencies and inspects `prod` deployments from the previous **48 hours** to flag the most recent suspect release.
+- **MTTR Tracking & Recovery:** Resolving an incident automatically calculates **MTTR** (`resolvedAt - startedAt` in minutes) and restores the service to `healthy` when no other incidents remain open.
+- **Markdown Postmortem Generator:** Produces a structured report containing severity, commander, MTTR, impacted blast radius, correlated deployment, timeline, and action items with one-click copy.
+
+### 4. Multi-Cloud FinOps & Waste Analyzer
+- Tracks monthly and annualized spend across AWS, GCP, and Azure with a 6-month trend chart and provider breakdown donut.
+- Automated finding rules flag:
+  - **Over-provisioned workloads** (`cpu < 22% && mem < 35%`, monthly cost ≥ `$100`)
+  - **Orphaned resources** (zero incoming or outgoing dependencies, monthly cost > `$0`)
+  - **High-saturation risks** (`cpu >= 85% || mem >= 88%`)
+  - **Governance gaps** (paid services missing an `ownerTeam`)
+- Estimates monthly savings per finding and across the fleet.
+
+### 5. Operational Runbooks & Production Readiness
+- Attach step-by-step recovery playbooks with trigger conditions, SLA targets, escalation owners, and copyable CLI commands (`kubectl`, `psql`, `redis-cli`).
+- Computes a **0–100% Production Readiness Score** per service from owner assignment, linked repository URL, runbook coverage, SLO target, active incidents, and utilization headroom.
+
+### 6. Security, RBAC & Control-Plane UX
+- JWT + `bcryptjs` authentication (`passwordHash` excluded from queries by default via `select: false`).
+- Role-based access control (`viewer < sre < admin`):
+  - `viewer`: read-only access
+  - `sre`: manage services, dependencies, deployments, rollbacks, incidents, runbooks, and chaos drills
+  - `admin`: full access including permanent service decommissioning (`DELETE /api/topology/services/:id` returns `403` for `sre`/`viewer`)
+- Chronological **Audit Log** recording mutations across the control plane.
+- Global **`Ctrl+K` / `Cmd+K` Quick Jump** palette and **Dark/Light theme** toggle (persisted in `localStorage`).
+
+---
+
+## Tech Stack
+
+| Layer | Technologies |
+| ----- | ------------ |
+| **Frontend** | React 19, Vite 6, `lucide-react`, plain CSS with design tokens & custom SVG charts |
+| **Backend** | Node.js, Express 5, Mongoose 8, `cors`, `dotenv`, `morgan` |
+| **Database** | MongoDB (local / Atlas, or `mongodb-memory-server` for zero-setup demo & tests) |
+| **Auth & Security** | `bcryptjs`, `jsonwebtoken`, role-based middleware, ObjectId & URL validation |
+| **Testing** | Node.js built-in test runner (`node:test`), `supertest`, `mongodb-memory-server` |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Browser["React 19 + Vite Client\n(client/ :5173)"] -->|"/api/* (Vite Proxy)"| API["Express 5 REST API\n(server/ :5000)"]
+  API --> Auth["JWT Auth & RBAC Middleware\n(auth.js, rbac.js)"]
+  Auth --> Engines["Core Engines\ntopology.js · risk.js\nfinops.js · postmortem.js"]
+  Engines --> DB[("MongoDB\n8 Mongoose Collections")]
+```
+
+### Data Models (`server/models/`)
+
+| Collection | Purpose |
+| ---------- | ------- |
+| `User` | Account credentials (`passwordHash` hidden by default), team, role (`admin` / `sre` / `viewer`) |
+| `Service` | Cloud service metadata, provider/region/runtime, health, utilization, SLO, cost, canvas `x/y` |
+| `DependencyEdge` | Directed edge (`fromService` depends on `toService`), protocol, criticality flag |
+| `Deployment` | Release version, commit SHA, env, status, dynamic `riskScore` & `riskReasons` |
+| `Incident` | Key (`INC-103`), severity, lifecycle status, `suspectedDeployment`, timeline, action items, MTTR |
+| `Runbook` | Recovery playbook, trigger condition, SLA target, steps with CLI commands |
+| `CostSnapshot` | Monthly AWS / GCP / Azure spend records for the 6-month trend |
+| `AuditLog` | Chronological record of user actions across the control plane |
+
+### Project Structure
+
+```text
+├── package.json                  # Root scripts for install, dev, build, seed, test
+├── server/
+│   ├── index.js                  # Standard entry point (MONGODB_URI)
+│   ├── app.js                    # Express app factory (exported for tests)
+│   ├── .env.example              # Environment template
+│   ├── config/db.js              # Mongoose connection helper
+│   ├── middleware/
+│   │   ├── auth.js               # JWT Bearer verification
+│   │   ├── rbac.js               # Role guard + audit logger
+│   │   └── errorHandler.js       # Centralized error & 404 handler
+│   ├── models/                   # 8 Mongoose schemas
+│   ├── routes/
+│   │   ├── auth.js               # Register, login, me
+│   │   ├── overview.js           # Unified control-plane snapshot
+│   │   ├── topology.js           # Services, edges, blast-radius, layout, chaos drill
+│   │   ├── deployments.js        # Risk-scored releases & rollbacks
+│   │   ├── incidents.js          # Lifecycle, correlation, timeline, postmortem MD
+│   │   └── runbooks.js           # Operational playbooks
+│   ├── utils/
+│   │   ├── AppError.js           # Custom HTTP error class
+│   │   ├── topology.js           # DFS cycle check, reverse BFS blast radius, layout, readiness
+│   │   ├── risk.js               # 0–100 deployment risk scoring
+│   │   ├── finops.js             # Multi-cloud waste & right-sizing analyzer
+│   │   ├── postmortem.js         # Markdown postmortem formatter
+│   │   └── validators.js         # ObjectId, email, URL & text validation
+│   ├── scripts/
+│   │   ├── seedData.js           # Seeded 11-service multi-cloud scenario
+│   │   ├── seed.js               # Seeds MONGODB_URI
+│   │   └── runMemory.js          # Starts API with temporary seeded in-memory MongoDB
+│   └── tests/
+│       ├── engines.test.js       # Unit tests for topology, risk & FinOps engines
+│       └── api.test.js           # End-to-end API & RBAC integration tests
+└── client/
+    ├── vite.config.js            # Dev proxy (/api -> http://localhost:5000)
+    └── src/
+        ├── App.jsx               # Shell, sidebar, Ctrl+K quick jump, modals
+        ├── index.css             # Dark/light design tokens & responsive layout
+        ├── api/client.js         # Fetch wrapper with Bearer token handling
+        ├── context/              # AuthContext, ThemeContext
+        ├── utils/format.js       # Currency, relative time & risk badge helpers
+        ├── components/
+        │   ├── Modal.jsx         # Native <dialog> modal wrapper
+        │   ├── TopologyCanvas.jsx
+        │   ├── ServiceInspector.jsx
+        │   └── views/            # OverviewView, IncidentsView, DeploymentsView,
+        │                         # FinOpsView, RunbooksView
+        └── pages/AuthPage.jsx
+```
+
+---
+
+## API Reference
+
+All routes except `/api/health`, `/api/auth/register`, and `/api/auth/login` require `Authorization: Bearer <token>`.
+
+| Method | Endpoint | Min Role | Description |
+| ------ | -------- | -------- | ----------- |
+| `GET` | `/api/health` | Public | Health check |
+| `POST` | `/api/auth/register` | Public | Register a new SRE account |
+| `POST` | `/api/auth/login` | Public | Sign in and obtain a JWT |
+| `GET` | `/api/auth/me` | Viewer | Current authenticated user |
+| `GET` | `/api/overview` | Viewer | Full snapshot (KPIs, services, edges, deploys, incidents, runbooks, FinOps, audit) |
+| `POST` | `/api/topology/services` | SRE | Register a new cloud service |
+| `PATCH` | `/api/topology/services/:id` | SRE | Update service fields or canvas position |
+| `DELETE` | `/api/topology/services/:id` | Admin | Permanently decommission a service and linked edges/deploys/runbooks |
+| `GET` | `/api/topology/services/:id/blast-radius` | Viewer | Compute reverse-BFS outage blast radius |
+| `POST` | `/api/topology/edges` | SRE | Add dependency edge (blocks cycles with `400`) |
+| `DELETE` | `/api/topology/edges/:id` | SRE | Remove dependency edge |
+| `POST` | `/api/topology/auto-layout` | SRE | Compute and save topological layer positions |
+| `POST` | `/api/topology/simulate-drill` | SRE | Run a safe in-DB chaos drill and open a drill incident |
+| `POST` | `/api/deployments` | SRE | Log a deployment and compute its `0–100` risk score |
+| `POST` | `/api/deployments/:id/rollback` | SRE | Roll back a deployment and note it on correlated incidents |
+| `POST` | `/api/incidents` | SRE | Declare an incident with automatic 48h upstream deploy correlation |
+| `PATCH` | `/api/incidents/:id` | SRE | Update status/root cause/action items; computes MTTR on resolve |
+| `POST` | `/api/incidents/:id/timeline` | SRE | Append a timeline event |
+| `GET` | `/api/incidents/:id/postmortem` | Viewer | Generate structured Markdown postmortem |
+| `POST` | `/api/runbooks` | SRE | Create an operational runbook |
+| `DELETE` | `/api/runbooks/:id` | SRE | Delete a runbook |
+
+---
+
+## Installation & Execution
+
+### Prerequisites
+- Node.js 20+ and npm
+- Either **MongoDB Atlas / local MongoDB** (recommended for fast startup and persistence) **or** no database at all using the included in-memory mode.
+
+### 1. Install Dependencies
+
+```bash
+npm run install:all
+```
+
+### 2. Run the Application
+
+**Option A — MongoDB Atlas or local MongoDB (fast & persistent)**
+
+Copy `server/.env.example` to `server/.env` and set your values:
+
+```env
+PORT=5000
+MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>/infrapulse
+JWT_SECRET=replace-with-a-long-random-secret
+JWT_EXPIRES_IN=7d
+CLIENT_ORIGIN=http://localhost:5173
+```
+
+Then seed sample data and start both servers in separate terminals:
+
+```bash
+npm run seed          # loads demo accounts & 11-service multi-cloud scenario
+npm run dev:server    # Terminal 1 — API on http://localhost:5000
+npm run dev:client    # Terminal 2 — UI on http://localhost:5173 (or :5174 if 5173 is busy)
+```
+
+**Option B — Zero-setup in-memory MongoDB**
+
+```bash
+# Terminal 1 (first run downloads the MongoDB binary once if not cached)
+npm run dev:server:memory
+
+# Terminal 2
+npm run dev:client
+```
+
+### 3. Demo Accounts
+
+| Role | Email | Password | Permissions |
+| ---- | ----- | -------- | ----------- |
+| Admin | `satyam@example.com` | `Password123` | Full access (including decommissioning services) |
+| SRE | `rohan@example.com` | `Password123` | Manage services, deploys, incidents & runbooks; cannot delete services |
+
+The seeded scenario includes:
+- **11 microservices** across AWS (`ap-south-1`, `us-east-1`), GCP (`asia-south1`), and Azure (`centralindia`).
+- **13 dependency edges** (HTTP, gRPC, database, cache, queue).
+- **Active incident `INC-103`** on `orders-api`, auto-correlated with high-risk prod release `v2.14.3`.
+- **2 resolved incidents (`INC-101`, `INC-102`)** producing a real `30m` average MTTR.
+- **3 operational runbooks** with copyable CLI commands.
+- **6 months of cost trend snapshots** and **5 FinOps findings** (`$747/mo` estimated savings).
+
+### 4. Production Build
+
+```bash
+npm run build
+```
+
+---
+
+## Screenshots / Demonstration
+
+> Add real screenshots captured from your running instance under `screenshots/` before pushing to GitHub:
+
+- `screenshots/overview.png` — *Control-plane overview, KPIs, multi-cloud spend trend & health matrix*
+- `screenshots/topology-blast-radius.png` — *Interactive topology graph with `orders-postgres` blast radius highlighted*
+- `screenshots/incidents-postmortem.png` — *Incident `INC-103` war room, suspect deploy correlation & Markdown postmortem*
+- `screenshots/deployments.png` — *Risk-scored deployments & rollback controls*
+- `screenshots/finops.png` — *FinOps waste findings & estimated monthly savings*
+
+---
+
+## Testing
+
+```bash
+npm test
+```
+
+Automated test coverage (**5/5 tests across 2 suites**):
+
+- **Unit tests (`server/tests/engines.test.js`):**
+  - DFS cycle detection (self-loops, direct, and transitive cycles).
+  - Reverse-BFS blast-radius counts, cost at risk, and upstream dependency extraction.
+  - Deployment risk scoring comparison (`prod` high-risk vs `staging` low-risk).
+  - FinOps detection of over-provisioned, orphaned, saturated, and unowned spend.
+- **Integration tests (`server/tests/api.test.js`):**
+  - Service registration, cyclic edge rejection (`400`), upstream deployment correlation when declaring an incident, MTTR calculation and service recovery on resolve, Markdown postmortem output, and RBAC enforcement (`403` when `sre` attempts admin-only service deletion).
+
+---
+
+## Known Limitations
+
+- **Simulated telemetry:** CPU, memory, error rate, p95 latency, and chaos drills operate on MongoDB state rather than scraping a live Prometheus, CloudWatch, or Kubernetes cluster.
+- **Manual cost inputs:** Cloud spend and 6-month trend snapshots are stored/seeded locally rather than synced from AWS Cost Explorer or GCP Billing APIs.
+- **Single-workspace inventory:** Authenticated engineers share one workspace inventory; multi-tenant org isolation would be the next milestone for SaaS use.
+- **No WebSocket streaming:** The UI refreshes automatically after each API mutation rather than pushing live updates over sockets.
+- **Account recovery:** Email verification and forgot-password reset flows are outside the scope of this assessment.
+
+---
+
+## Code0 Usage Experience
+
+> Complete these entries after running the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) on this repository so they accurately document your own development session.
+
+1. **Verifying reverse-BFS blast radius & DFS cycle detection (`server/utils/topology.js`)**
+   - *How Code0 helped:* [Describe the prompt you gave Code0 and what edge cases or improvements it suggested.]
+   - *What I independently verified:* [Explain how you verified `orders-postgres` blast radius and circular dependency rejection using `npm test` and the Topology UI.]
+   - *Final outcome:* [Note what you kept, changed, or fixed.]
+
+2. **Reviewing deployment risk scoring & 48h incident correlation (`server/utils/risk.js`, `server/routes/incidents.js`)**
+   - *How Code0 helped:* [Summarize what Code0 reviewed around risk weights, rollback updates, and upstream deploy matching.]
+   - *What I independently verified:* [Describe testing `INC-103` correlation with `v2.14.3` and checking `npm test`.]
+   - *Final outcome:* [State the resulting changes or confirmation.]
+
+3. **Auditing FinOps waste rules & RBAC middleware (`server/utils/finops.js`, `server/middleware/rbac.js`)**
+   - *How Code0 helped:* [Describe any threshold, edge-case, or permission-boundary suggestions from Code0.]
+   - *What I independently verified:* [Note testing Admin vs SRE access on `DELETE /api/topology/services/:id`.]
+   - *Final outcome:* [Record what changed.]
+
+4. **Improving canvas interaction & postmortem modal UX (`client/src/components/TopologyCanvas.jsx`, `client/src/components/views/IncidentsView.jsx`)**
+   - *How Code0 helped:* [Summarize any suggestions on drag/zoom handling, accessibility, or state updates.]
+   - *What I independently verified:* [Describe clicking through drag-drop, connect mode, blast-radius highlights, and Markdown copy in the browser.]
+   - *Final outcome:* [Summarize the final behavior.]

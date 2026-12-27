@@ -1,0 +1,16 @@
+{
+  "name": "infrapulse",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cloud-to-code service topology, blast-radius simulator, deployment risk, incident response, and FinOps control plane (MERN)",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "dev:server": "npm --prefix server run dev",
+    "dev:server:memory": "npm --prefix server run dev:memory",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server start",
+    "seed": "npm --prefix server run seed",
+    "test": "npm --prefix server test"
+  }
+}
