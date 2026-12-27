@@ -245,13 +245,60 @@ npm run build
 
 ## Screenshots / Demonstration
 
-> Add real screenshots captured from your running instance under `screenshots/` before pushing to GitHub:
+### Main Control-Plane Views
 
-- `screenshots/overview.png` — *Control-plane overview, KPIs, multi-cloud spend trend & health matrix*
-- `screenshots/topology-blast-radius.png` — *Interactive topology graph with `orders-postgres` blast radius highlighted*
-- `screenshots/incidents-postmortem.png` — *Incident `INC-103` war room, suspect deploy correlation & Markdown postmortem*
-- `screenshots/deployments.png` — *Risk-scored deployments & rollback controls*
-- `screenshots/finops.png` — *FinOps waste findings & estimated monthly savings*
+#### Overview Dashboard
+KPIs, active incident banner (`INC-103`), 6-month multi-cloud spend trend, provider cost breakdown donut, service health matrix, and audit trail.
+
+![Overview Dashboard](screenshots/03-overview.png)
+
+#### Service Topology & Blast-Radius Simulation
+Interactive multi-cloud dependency graph showing `orders-postgres` outage simulation (`5 total services affected`, `$3,230/mo` stack at risk) alongside the live Service Inspector.
+
+![Outage Blast-Radius Simulation](screenshots/08-outage-simulation.png)
+
+#### Incident War Room & Generated Postmortem
+Active incident `INC-103` correlated to suspect deployment `v2.14.3` with one-click Markdown postmortem export.
+
+![Incident Investigation](screenshots/09-incident-investigation.png)
+![Postmortem Report Modal](screenshots/11-postmortem.png)
+
+#### Deployments & Dynamic Risk Scoring
+Release log displaying calculated `0–100` risk scores, statuses, and one-click rollback controls.
+
+![Deployments and Risk Scoring](screenshots/12-deployment-risk.png)
+
+#### Multi-Cloud FinOps & Waste Analysis
+Monthly/annualized spend, top spending services, and actionable right-sizing, orphan, saturation, and governance findings.
+
+![FinOps Waste Analysis](screenshots/14-finops.png)
+
+#### Operational Runbooks
+Recovery playbooks linked to services with SLA targets, escalation owners, and copyable CLI commands.
+
+![Operational Runbooks](screenshots/15-runbooks.png)
+
+<details>
+<summary><strong>More workflow screenshots (Auth, Quick Jump, Modals & Forms)</strong></summary>
+
+#### Sign In & Engineer Registration
+![Sign In](screenshots/01-sign-in.png)
+![Register an Engineer](screenshots/02-register-an-engineer.png)
+
+#### Quick Jump Palette (`Ctrl+K`)
+![Quick Jump Command Palette](screenshots/04-quick-jump.png)
+
+#### Topology Canvas & Service Management
+![Service Topology Canvas](screenshots/05-topology.png)
+![Register a Service Modal](screenshots/06-register-a-service.png)
+![Service Inspector Panel](screenshots/07-service-inspector.png)
+
+#### Incident, Deployment & Runbook Forms
+![Declare an Incident Modal](screenshots/10-declare-an-incident.png)
+![Log a Deployment Modal](screenshots/13-log-a-deployment.png)
+![Create a Runbook Modal](screenshots/16-create-a-runbook.png)
+
+</details>
 
 ---
 
@@ -280,29 +327,34 @@ Automated test coverage (**5/5 tests across 2 suites**):
 - **Single-workspace inventory:** Authenticated engineers share one workspace inventory; multi-tenant org isolation would be the next milestone for SaaS use.
 - **No WebSocket streaming:** The UI refreshes automatically after each API mutation rather than pushing live updates over sockets.
 - **Account recovery:** Email verification and forgot-password reset flows are outside the scope of this assessment.
+- **FinOps savings overlap:** If a single service is both orphaned and over-provisioned (such as `legacy-report-worker`), both findings report independent savings estimates rather than deduplicating savings for the same resource.
 
 ---
 
 ## Code0 Usage Experience
 
-> Complete these entries after running the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) on this repository so they accurately document your own development session.
+> Complete these entries after running the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) on this repository so they accurately reflect your real session. Each activity includes a ready-to-paste prompt you can run in Code0.
 
 1. **Verifying reverse-BFS blast radius & DFS cycle detection (`server/utils/topology.js`)**
-   - *How Code0 helped:* [Describe the prompt you gave Code0 and what edge cases or improvements it suggested.]
-   - *What I independently verified:* [Explain how you verified `orders-postgres` blast radius and circular dependency rejection using `npm test` and the Topology UI.]
+   - *Suggested prompt:* `"Review server/utils/topology.js for edge cases in wouldCreateCycle, computeBlastRadius, and computeTopologyLayout (disconnected graphs, duplicate edges, self-loops)."`
+   - *How Code0 helped:* [Replace with what Code0 actually returned.]
+   - *What I independently verified:* [Explain how you checked `orders-postgres` blast radius and circular dependency rejection using `npm test` and the Topology UI.]
    - *Final outcome:* [Note what you kept, changed, or fixed.]
 
 2. **Reviewing deployment risk scoring & 48h incident correlation (`server/utils/risk.js`, `server/routes/incidents.js`)**
-   - *How Code0 helped:* [Summarize what Code0 reviewed around risk weights, rollback updates, and upstream deploy matching.]
+   - *Suggested prompt:* `"Audit the risk scoring weights in server/utils/risk.js and the 48-hour upstream deployment correlation query in server/routes/incidents.js."`
+   - *How Code0 helped:* [Replace with Code0's actual feedback.]
    - *What I independently verified:* [Describe testing `INC-103` correlation with `v2.14.3` and checking `npm test`.]
    - *Final outcome:* [State the resulting changes or confirmation.]
 
-3. **Auditing FinOps waste rules & RBAC middleware (`server/utils/finops.js`, `server/middleware/rbac.js`)**
-   - *How Code0 helped:* [Describe any threshold, edge-case, or permission-boundary suggestions from Code0.]
-   - *What I independently verified:* [Note testing Admin vs SRE access on `DELETE /api/topology/services/:id`.]
-   - *Final outcome:* [Record what changed.]
+3. **Auditing FinOps waste rules & double-counted savings (`server/utils/finops.js`)**
+   - *Suggested prompt:* `"In server/utils/finops.js, check how orphan and over_provisioned savings are summed so a single service cannot exceed 100% of its monthlyCostUsd."`
+   - *How Code0 helped:* [Replace with Code0's actual suggestions.]
+   - *What I independently verified:* [Note checking `legacy-report-worker` on the FinOps screen (`$264 + $130 > $310`).]
+   - *Final outcome:* [Record whether you patched or documented it.]
 
-4. **Improving canvas interaction & postmortem modal UX (`client/src/components/TopologyCanvas.jsx`, `client/src/components/views/IncidentsView.jsx`)**
-   - *How Code0 helped:* [Summarize any suggestions on drag/zoom handling, accessibility, or state updates.]
-   - *What I independently verified:* [Describe clicking through drag-drop, connect mode, blast-radius highlights, and Markdown copy in the browser.]
-   - *Final outcome:* [Summarize the final behavior.]
+4. **Checking RBAC middleware & service deletion guards (`server/middleware/rbac.js`, `server/routes/topology.js`)**
+   - *Suggested prompt:* `"Audit server/middleware/rbac.js and all routes under server/routes/ for any missing role guards or ObjectId validation gaps."`
+   - *How Code0 helped:* [Replace with Code0's actual review findings.]
+   - *What I independently verified:* [Note testing Admin (`satyam@example.com`) vs SRE (`rohan@example.com`) access on `DELETE /api/topology/services/:id`.]
+   - *Final outcome:* [Record what changed.]
